@@ -110,5 +110,12 @@ do_new_nick(State, Ref, ClientPID, NewNick) ->
 
 %% executes client quit protocol from server perspective
 do_client_quit(State, Ref, ClientPID) ->
-    io:format("server:do_client_quit(...): IMPLEMENT ME~n"),
-    State.
+	NewNicks = maps:remove(ClientPID, State#serv_st.nicks),
+	ChatNames = maps:keys(maps:filter(fun(_, Pids) -> lists:member(ClientPID, Pids) end, State#serv_st.registrations)),
+	lists:foreach(fun(ChatName) ->
+		ChatPID = maps:get(ChatName, State#serv_st.chatrooms),
+		ChatPID!{self(), Ref, unregister, ClientPID}
+		end, ChatNames),
+	NewRegs = maps:map(fun(_Name, PIDs) -> lists:delete(ClientPID, PIDs) end, State#serv_st.registrations),
+	ClientPID!{self(), Ref, ack_quit},
+	State#serv_st{nicks = NewNicks, registrations = NewRegs}.
